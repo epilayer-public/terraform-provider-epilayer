@@ -77,7 +77,7 @@ resource "epilayer_instance" "with_k8s_cluster" {
 
 - `assign_public_ip` (Boolean) Controls public IPv4 assignment on create. Set to `true` to request an ephemeral public IP, `false` to disable public IP, or leave unset to use the API default behavior.
   - If the value of this attribute changes, the resource will be replaced.
-- `disk_size` (Number) The disk size of the instance in GB.
+- `disk_size` (Number) The size of the instance's boot disk in GiB. It can only grow: raising it grows the boot disk, and a value lower than the current size fails the plan. If the disk was grown outside Terraform, set it to the new size.
 - `floating_ip_id` (String) The floating IP attached to the instance.
 - `hostname` (String) The hostname of your instance. If not provided will be initially set to the `name` attribute.
   - If the value of this attribute is configured and changes, Terraform will destroy and recreate the resource.
