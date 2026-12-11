@@ -320,7 +320,9 @@ func (r *RegistryResource) Delete(ctx context.Context, req resource.DeleteReques
 	if data.DeletionProtection.IsNull() || data.DeletionProtection.ValueBool() {
 		resp.Diagnostics.AddAttributeError(path.Root("deletion_protection"), "Deletion Protection Enabled",
 			"Destroying the registry deletes every image in it, which cannot be undone, and deletion_protection is on. "+
-				"Set deletion_protection = false and apply before destroying it.")
+				"Set deletion_protection = false and apply before destroying it. "+
+				"If Terraform plans to replace the registry because it is tainted (enabling it failed or timed out), "+
+				"run `terraform untaint` on it instead: a replace would delete every image too.")
 		return
 	}
 

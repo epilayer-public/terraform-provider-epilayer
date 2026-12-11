@@ -207,7 +207,7 @@ func TestRegistryResource(t *testing.T) {
 			// Destroying is refused while deletion_protection is on
 			{
 				Config:      provider,
-				ExpectError: regexp.MustCompile(`Deletion Protection Enabled`),
+				ExpectError: regexp.MustCompile(`(?s)Deletion Protection Enabled.*terraform untaint`),
 			},
 			{
 				Config: testRegistryConfig(provider, pointer(false)),

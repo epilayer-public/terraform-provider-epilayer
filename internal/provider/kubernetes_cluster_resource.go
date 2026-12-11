@@ -67,8 +67,8 @@ func (r *KubernetesClusterResource) Schema(ctx context.Context, req resource.Sch
 				MarkdownDescription: "Whether the CSI driver is deployed to this cluster. Immutable after creation.",
 				Optional:            true,
 				Computed:            true,
-				// UseStateForUnknown first: an in-place update marks the attribute unknown, which
-				// RequiresReplace would otherwise take for a change
+				// UseStateForUnknown first, so RequiresReplace sees the prior value instead of unknown
+				// on an in-place update (the other order plans the same, as the final value decides)
 				PlanModifiers: []planmodifier.Bool{
 					boolplanmodifier.UseStateForUnknown(),
 					boolplanmodifier.RequiresReplace(),
@@ -78,8 +78,8 @@ func (r *KubernetesClusterResource) Schema(ctx context.Context, req resource.Sch
 				MarkdownDescription: "Automatically provision load balancers for Services of type LoadBalancer. Immutable after creation.",
 				Optional:            true,
 				Computed:            true,
-				// UseStateForUnknown first: an in-place update marks the attribute unknown, which
-				// RequiresReplace would otherwise take for a change
+				// UseStateForUnknown first, so RequiresReplace sees the prior value instead of unknown
+				// on an in-place update (the other order plans the same, as the final value decides)
 				PlanModifiers: []planmodifier.Bool{
 					boolplanmodifier.UseStateForUnknown(),
 					boolplanmodifier.RequiresReplace(),
