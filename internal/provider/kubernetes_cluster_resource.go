@@ -88,8 +88,12 @@ func (r *KubernetesClusterResource) Schema(ctx context.Context, req resource.Sch
 			"network": resourceenhancer.Attribute(ctx, schema.StringAttribute{
 				MarkdownDescription: "The network ID for the cluster (private network ID). Immutable after creation.",
 				Optional:            true,
+				Computed:            true,
+				// Leaving network out (an imported cluster, a removed line) keeps the cluster's network:
+				// a replacement would delete the cluster and fail to create one without a network
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplaceIfConfigured(),
 				},
 			}),
 			"registry_pulls": resourceenhancer.Attribute(ctx, schema.BoolAttribute{

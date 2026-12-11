@@ -64,7 +64,7 @@ resource "epilayer_kubernetes_cluster" "pulls_from_registry" {
 - `manage_load_balancers` (Boolean) Automatically provision load balancers for Services of type LoadBalancer. Immutable after creation.
   - If the value of this attribute changes, the resource will be replaced.
 - `network` (String) The network ID for the cluster (private network ID). Immutable after creation.
-  - If the value of this attribute changes, the resource will be replaced.
+  - If the value of this attribute is configured and changes, Terraform will destroy and recreate the resource.
 - `registry_pulls` (Boolean) Whether worker nodes pull images from the project's container registry (`<repository_prefix>/...` of `epilayer_registry`) without imagePullSecrets, in every namespace. Switching it on applies only to worker nodes created afterwards: replace existing worker nodes (e.g. with a new node pool) to apply it to them. Switching it off stops these pulls on every worker node at once. Has no effect until the project's registry is enabled.
   - Sets the default value "false" if the attribute is not set.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))

@@ -383,6 +383,16 @@ func TestKubernetesClusterNetworkChangeReplaces(t *testing.T) {
 				},
 				Check: resource.TestCheckResourceAttr("epilayer_kubernetes_cluster.test", "network", "network-2"),
 			},
+			{
+				// Leaving network out keeps the cluster: a replacement would delete it and fail to create one
+				Config: strings.Replace(testClusterConfig(provider, ""), `network = "network-1"`, "", 1),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("epilayer_kubernetes_cluster.test", plancheck.ResourceActionNoop),
+					},
+				},
+				Check: resource.TestCheckResourceAttr("epilayer_kubernetes_cluster.test", "network", "network-2"),
+			},
 		},
 	})
 }
