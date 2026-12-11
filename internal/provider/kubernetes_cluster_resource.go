@@ -174,12 +174,6 @@ func (r *KubernetesClusterResource) Create(ctx context.Context, req resource.Cre
 
 	tflog.Trace(ctx, "created a kubernetes cluster resource")
 
-	if !registryPullsApplied(plannedRegistryPulls, data.RegistryPulls) {
-		resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-		resp.Diagnostics.AddAttributeError(path.Root("registry_pulls"), "Registry Pulls Not Switched On", registryPullsNotAppliedMessage)
-		return
-	}
-
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -226,6 +220,9 @@ func (r *KubernetesClusterResource) Create(ctx context.Context, req resource.Cre
 
 			if status == epilayer.KubernetesClusterStatusError {
 				resp.Diagnostics.AddError("Provisioning Error", generateErrorMessage("polling kubernetes cluster", ErrResourceInErrorState))
+			}
+			if !registryPullsApplied(plannedRegistryPulls, data.RegistryPulls) {
+				resp.Diagnostics.AddAttributeError(path.Root("registry_pulls"), "Registry Pulls Not Switched On", registryPullsNotAppliedMessage)
 			}
 			return
 		}

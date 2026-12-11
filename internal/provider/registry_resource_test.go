@@ -28,6 +28,10 @@ type fakeAPI struct {
 	// registry: the API then ignores registry_pulls and leaves it out of reads
 	registryPullsAvailable bool
 
+	// settledStatus, when set, makes a new cluster start as "creating" and
+	// switch to this status on its first read
+	settledStatus string
+
 	clusters map[string]map[string]any
 	// requests records "<method> <path> <body>" of every request that changes something
 	requests []string
@@ -96,6 +100,9 @@ func (api *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 			"created_at":            "2026-12-01T09:00:00Z",
 			"updated_at":            "2026-12-01T09:00:00Z",
 		}
+		if api.settledStatus != "" {
+			cluster["status"] = "creating"
+		}
 		cluster["registry_pulls"] = api.registryPullsAvailable && body["registry_pulls"] == true
 		api.clusters[id] = cluster
 		api.writeJSON(w, http.StatusCreated, map[string]any{"cluster": api.publicCluster(cluster)})
@@ -107,6 +114,9 @@ func (api *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		switch r.Method {
 		case http.MethodGet:
+			if cluster["status"] == "creating" {
+				cluster["status"] = api.settledStatus
+			}
 		case http.MethodPut:
 			if pulls, ok := body["registry_pulls"].(bool); ok && (api.registryPullsAvailable || !pulls) {
 				cluster["registry_pulls"] = pulls
@@ -348,6 +358,21 @@ func TestKubernetesClusterRegistryPullsUnavailableOnCreate(t *testing.T) {
 			{
 				Config:      testClusterConfig(provider, "registry_pulls = true"),
 				ExpectError: regexp.MustCompile(`(?s)Registry Pulls Not Switched On.*terraform untaint`),
+			},
+		},
+	})
+}
+
+func TestKubernetesClusterRegistryPullsUnavailableOnCreateWaitsForCluster(t *testing.T) {
+	api, provider := newFakeAPI(t, false)
+	api.settledStatus = "error"
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:      testClusterConfig(provider, "registry_pulls = true"),
+				ExpectError: regexp.MustCompile(`(?s)Provisioning Error.*Registry Pulls Not Switched On`),
 			},
 		},
 	})
