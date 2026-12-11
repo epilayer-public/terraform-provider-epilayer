@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 const fakeProjectID = "c0ffee00-0000-4000-8000-000000000001"
@@ -358,6 +360,50 @@ func TestKubernetesClusterRegistryPullsUnavailableOnCreate(t *testing.T) {
 			{
 				Config:      testClusterConfig(provider, "registry_pulls = true"),
 				ExpectError: regexp.MustCompile(`(?s)Registry Pulls Not Switched On.*terraform untaint`),
+			},
+		},
+	})
+}
+
+func TestKubernetesClusterNetworkChangeReplaces(t *testing.T) {
+	_, provider := newFakeAPI(t, true)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testClusterConfig(provider, ""),
+			},
+			{
+				Config: strings.Replace(testClusterConfig(provider, ""), "network-1", "network-2", 1),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("epilayer_kubernetes_cluster.test", plancheck.ResourceActionReplace),
+					},
+				},
+				Check: resource.TestCheckResourceAttr("epilayer_kubernetes_cluster.test", "network", "network-2"),
+			},
+		},
+	})
+}
+
+func TestKubernetesClusterUpdatePlansStatusUnknown(t *testing.T) {
+	_, provider := newFakeAPI(t, true)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testClusterConfig(provider, ""),
+			},
+			{
+				Config: testClusterConfig(provider, "registry_pulls = true"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("epilayer_kubernetes_cluster.test", plancheck.ResourceActionUpdate),
+						plancheck.ExpectUnknownValue("epilayer_kubernetes_cluster.test", tfjsonpath.New("status")),
+					},
+				},
 			},
 		},
 	})

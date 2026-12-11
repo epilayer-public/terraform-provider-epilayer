@@ -86,8 +86,11 @@ func (r *KubernetesClusterResource) Schema(ctx context.Context, req resource.Sch
 				},
 			}),
 			"network": resourceenhancer.Attribute(ctx, schema.StringAttribute{
-				MarkdownDescription: "The network ID for the cluster (private network ID).",
+				MarkdownDescription: "The network ID for the cluster (private network ID). Immutable after creation.",
 				Optional:            true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			}),
 			"registry_pulls": resourceenhancer.Attribute(ctx, schema.BoolAttribute{
 				MarkdownDescription: registryPullsDescription,
@@ -100,9 +103,6 @@ func (r *KubernetesClusterResource) Schema(ctx context.Context, req resource.Sch
 			"status": resourceenhancer.Attribute(ctx, schema.StringAttribute{
 				MarkdownDescription: "The Kubernetes cluster status.",
 				Computed:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
 			}),
 			"updated_at": resourceenhancer.Attribute(ctx, schema.StringAttribute{
 				MarkdownDescription: "The timestamp when this Kubernetes cluster was last updated in RFC 3339.",
