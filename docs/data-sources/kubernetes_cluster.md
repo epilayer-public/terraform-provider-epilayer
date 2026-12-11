@@ -57,6 +57,7 @@ output "kubeconfig" {
 - `manage_load_balancers` (Boolean) Whether the cluster automatically provisions load balancers for Services of type LoadBalancer.
 - `name` (String) The human-readable name for the Kubernetes cluster.
 - `network` (String) The network ID for the cluster.
+- `registry_pulls` (Boolean) Whether worker nodes pull images from the project's container registry without imagePullSecrets.
 - `status` (String) The Kubernetes cluster status.
 - `updated_at` (String) The timestamp when this Kubernetes cluster was last updated in RFC 3339.
 

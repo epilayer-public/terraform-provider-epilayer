@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/epilayer-public/epilayer-go"
+	"github.com/epilayer-public/terraform-provider-epilayer/internal/defaultplanmodifier"
 	"github.com/epilayer-public/terraform-provider-epilayer/internal/resourceenhancer"
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -66,30 +67,46 @@ func (r *KubernetesClusterResource) Schema(ctx context.Context, req resource.Sch
 				MarkdownDescription: "Whether the CSI driver is deployed to this cluster. Immutable after creation.",
 				Optional:            true,
 				Computed:            true,
+				// UseStateForUnknown first, so RequiresReplace sees the prior value instead of unknown
+				// on an in-place update (the other order plans the same, as the final value decides)
 				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.RequiresReplace(),
 					boolplanmodifier.UseStateForUnknown(),
+					boolplanmodifier.RequiresReplace(),
 				},
 			}),
 			"manage_load_balancers": resourceenhancer.Attribute(ctx, schema.BoolAttribute{
 				MarkdownDescription: "Automatically provision load balancers for Services of type LoadBalancer. Immutable after creation.",
 				Optional:            true,
 				Computed:            true,
+				// UseStateForUnknown first, so RequiresReplace sees the prior value instead of unknown
+				// on an in-place update (the other order plans the same, as the final value decides)
 				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.RequiresReplace(),
 					boolplanmodifier.UseStateForUnknown(),
+					boolplanmodifier.RequiresReplace(),
 				},
 			}),
 			"network": resourceenhancer.Attribute(ctx, schema.StringAttribute{
-				MarkdownDescription: "The network ID for the cluster (private network ID).",
+				MarkdownDescription: "The network ID for the cluster (private network ID). Immutable after creation.",
 				Optional:            true,
+				Computed:            true,
+				// Leaving network out (an imported cluster, a removed line) keeps the cluster's network:
+				// a replacement would delete the cluster and fail to create one without a network
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplaceIfConfigured(),
+				},
+			}),
+			"registry_pulls": resourceenhancer.Attribute(ctx, schema.BoolAttribute{
+				MarkdownDescription: registryPullsDescription,
+				Optional:            true,
+				Computed:            true,
+				PlanModifiers: []planmodifier.Bool{
+					defaultplanmodifier.Bool(false),
+				},
 			}),
 			"status": resourceenhancer.Attribute(ctx, schema.StringAttribute{
 				MarkdownDescription: "The Kubernetes cluster status.",
 				Computed:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
 			}),
 			"updated_at": resourceenhancer.Attribute(ctx, schema.StringAttribute{
 				MarkdownDescription: "The timestamp when this Kubernetes cluster was last updated in RFC 3339.",
@@ -121,9 +138,7 @@ func (r *KubernetesClusterResource) Create(ctx context.Context, req resource.Cre
 
 	body.Name = data.Name.ValueString()
 
-	if !data.Network.IsNull() && !data.Network.IsUnknown() {
-		body.Network = data.Network.ValueStringPointer()
-	}
+	body.Network = data.Network.ValueString()
 
 	if !data.DeployCsi.IsNull() && !data.DeployCsi.IsUnknown() {
 		body.DeployCsi = data.DeployCsi.ValueBoolPointer()
@@ -132,6 +147,13 @@ func (r *KubernetesClusterResource) Create(ctx context.Context, req resource.Cre
 	if !data.ManageLoadBalancers.IsNull() && !data.ManageLoadBalancers.IsUnknown() {
 		body.ManageLoadBalancers = data.ManageLoadBalancers.ValueBoolPointer()
 	}
+
+	// Left out unless switched on, so API versions without registry pulls accept the body
+	if data.RegistryPulls.ValueBool() {
+		body.RegistryPulls = pointer(true)
+	}
+
+	plannedRegistryPulls := data.RegistryPulls
 
 	response, err := r.client.CreateKubernetesClusterWithResponse(ctx, body)
 	if err != nil {
@@ -203,6 +225,9 @@ func (r *KubernetesClusterResource) Create(ctx context.Context, req resource.Cre
 			if status == epilayer.KubernetesClusterStatusError {
 				resp.Diagnostics.AddError("Provisioning Error", generateErrorMessage("polling kubernetes cluster", ErrResourceInErrorState))
 			}
+			if !registryPullsApplied(plannedRegistryPulls, data.RegistryPulls) {
+				resp.Diagnostics.AddAttributeError(path.Root("registry_pulls"), "Registry Pulls Not Switched On", registryPullsNotAppliedMessage)
+			}
 			return
 		}
 	}
@@ -252,9 +277,10 @@ func (r *KubernetesClusterResource) Read(ctx context.Context, req resource.ReadR
 }
 
 func (r *KubernetesClusterResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data KubernetesClusterResourceModel
+	var data, state KubernetesClusterResourceModel
 
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -270,6 +296,12 @@ func (r *KubernetesClusterResource) Update(ctx context.Context, req resource.Upd
 
 	if !data.Network.IsNull() && !data.Network.IsUnknown() {
 		body.Network = data.Network.ValueStringPointer()
+	}
+
+	// Left out when unchanged, so API versions without registry pulls accept the body
+	plannedRegistryPulls := data.RegistryPulls
+	if !plannedRegistryPulls.IsUnknown() && !plannedRegistryPulls.Equal(state.RegistryPulls) {
+		body.RegistryPulls = plannedRegistryPulls.ValueBoolPointer()
 	}
 
 	clusterId := data.Id.ValueString()
@@ -298,6 +330,10 @@ func (r *KubernetesClusterResource) Update(ctx context.Context, req resource.Upd
 	tflog.Trace(ctx, "updated a kubernetes cluster resource")
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+
+	if !registryPullsApplied(plannedRegistryPulls, data.RegistryPulls) {
+		resp.Diagnostics.AddAttributeError(path.Root("registry_pulls"), "Registry Pulls Not Switched On", registryPullsNotAppliedMessage)
+	}
 }
 
 func (r *KubernetesClusterResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
