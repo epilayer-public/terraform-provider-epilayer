@@ -54,6 +54,10 @@ func (d *KubernetesClusterDataSource) Schema(ctx context.Context, req datasource
 				MarkdownDescription: "Whether the cluster automatically provisions load balancers for Services of type LoadBalancer.",
 				Computed:            true,
 			}),
+			"registry_pulls": datasourceenhancer.Attribute(ctx, schema.BoolAttribute{
+				MarkdownDescription: registryPullsDataSourceDescription,
+				Computed:            true,
+			}),
 			"status": datasourceenhancer.Attribute(ctx, schema.StringAttribute{
 				MarkdownDescription: "The Kubernetes cluster status.",
 				Computed:            true,

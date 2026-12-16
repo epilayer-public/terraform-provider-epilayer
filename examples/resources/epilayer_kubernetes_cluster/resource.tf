@@ -20,3 +20,15 @@ output "kubeconfig" {
   value     = data.epilayer_kubernetes_cluster.example.kubeconfig
   sensitive = true
 }
+
+# A cluster whose worker nodes pull images from the project's registry
+# without imagePullSecrets, in every namespace
+resource "epilayer_registry" "registry" {}
+
+resource "epilayer_kubernetes_cluster" "pulls_from_registry" {
+  name           = "my-k8s-cluster-with-registry"
+  network        = epilayer_private_network.cluster_network.id
+  registry_pulls = true
+}
+
+# Pods then use images such as "${epilayer_registry.registry.repository_prefix}/app:v1"

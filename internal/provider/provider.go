@@ -185,6 +185,7 @@ func (p *EpiLayerProvider) Resources(ctx context.Context) []func() resource.Reso
 		NewPrivateNetworkResource,
 		NewKubernetesClusterResource,
 		NewLoadBalancerResource,
+		NewRegistryResource,
 	}
 }
 
