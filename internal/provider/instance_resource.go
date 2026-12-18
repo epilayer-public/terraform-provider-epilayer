@@ -2,12 +2,14 @@ package provider
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/epilayer-public/epilayer-go"
 	"github.com/epilayer-public/terraform-provider-epilayer/internal/resourceenhancer"
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -26,6 +28,7 @@ var (
 	_ resource.ResourceWithConfigure        = &InstanceResource{}
 	_ resource.ResourceWithImportState      = &InstanceResource{}
 	_ resource.ResourceWithConfigValidators = &InstanceResource{}
+	_ resource.ResourceWithModifyPlan       = &InstanceResource{}
 )
 
 // assignPublicIpValidator ensures that floating_ip_id and
@@ -148,9 +151,10 @@ func (r *InstanceResource) Schema(ctx context.Context, req resource.SchemaReques
 				},
 			}),
 			"disk_size": resourceenhancer.Attribute(ctx, schema.Int64Attribute{
-				MarkdownDescription: "The disk size of the instance in GB.",
-				Optional:            true,
-				Computed:            true,
+				MarkdownDescription: "The size of the instance's boot disk in GiB. It can only grow: raising it grows the boot disk, " +
+					"and a value lower than the current size fails the plan. If the disk was grown outside Terraform, set it to the new size.",
+				Optional: true,
+				Computed: true,
 			}),
 			"image_id": resourceenhancer.Attribute(ctx, schema.StringAttribute{
 				MarkdownDescription: "The resulting image ID of the instance.",
@@ -310,6 +314,44 @@ func (r *InstanceResource) Schema(ctx context.Context, req resource.SchemaReques
 			"timeouts": timeouts.AttributesAll(ctx),
 		},
 	}
+}
+
+// ModifyPlan fails the plan when disk_size would shrink the boot disk of an existing instance,
+// so `terraform plan` reports it instead of the API rejecting the apply.
+func (r *InstanceResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || len(resp.RequiresReplace) > 0 {
+		return
+	}
+
+	var state, plan types.Int64
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("disk_size"), &state)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("disk_size"), &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.Diagnostics.Append(checkDiskSizeGrowOnly(state, plan)...)
+}
+
+func checkDiskSizeGrowOnly(state, plan types.Int64) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if state.IsNull() || state.IsUnknown() || plan.IsNull() || plan.IsUnknown() {
+		return diags
+	}
+
+	current, planned := state.ValueInt64(), plan.ValueInt64()
+	if planned < current {
+		diags.AddAttributeError(
+			path.Root("disk_size"),
+			"Boot disk cannot shrink",
+			fmt.Sprintf(
+				"The boot disk is %d GiB and disk_size is %d GiB. The boot disk can only grow. "+
+					"If it was grown outside Terraform, set disk_size to at least %d.",
+				current, planned, current,
+			),
+		)
+	}
+	return diags
 }
 
 func (r *InstanceResource) ConfigValidators(ctx context.Context) []resource.ConfigValidator {
